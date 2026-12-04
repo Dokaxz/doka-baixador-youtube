@@ -1,0 +1,37 @@
+DOKA LINKS YOUTUBE - baixa do YouTube e estoura musicas
+=======================================================
+
+Como usar
+---------
+1. Extraia o zip inteiro (botao direito > Extrair tudo).
+   Nao abra direto de dentro do zip.
+2. Abra a pasta Doka-Links-YouTube e de dois cliques em "Doka Links YouTube.exe".
+
+Nao precisa instalar nada: Python, yt-dlp, ffmpeg e Node ja vem dentro da pasta.
+
+Aba YouTube
+-----------
+- Copie um link do YouTube e aperte Ctrl+V na janela.
+- Os arquivos vao para a pasta Downloads (da para trocar em "Salvar em").
+- Em "So o audio" tem a opcao Volume, de 50% ate 1.000.000%.
+- Se o YouTube parar de baixar, clique em "Atualizar yt-dlp".
+
+Aba Musicas (estourar as suas musicas)
+--------------------------------------
+- Clique em "Escolher musicas" ou "Escolher pasta", ou arraste as musicas
+  (ou uma pasta inteira) para dentro da janela.
+- Escolha o volume (ate 1.000.000% = estouradaco) e clique em "Estourar tudo".
+- As copias estouradas vao para a pasta "Musicas estouradas", dentro da pasta
+  de Downloads. As musicas originais nao sao alteradas.
+- Aceita MP3, M4A, WAV, FLAC, OGG, Opus, WMA e ate videos (sai em MP3).
+- Cuidado com o volume no fone: estouradaco e estourado de verdade.
+
+Se der problema
+---------------
+- Se o Windows avisar "O Windows protegeu o computador", clique em
+  "Mais informacoes" e depois em "Executar assim mesmo".
+- Se a janela nao abrir, o programa abre no navegador. Isso acontece em PCs
+  sem o WebView2 da Microsoft; para ter a janela, instale o
+  "Microsoft Edge WebView2 Runtime" pelo site da Microsoft.
+
+Nao apague as pastas bin, web e _internal.

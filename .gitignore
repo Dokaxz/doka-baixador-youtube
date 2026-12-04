@@ -1,0 +1,14 @@
+# Publica so o codigo-fonte. Fica de fora: dados pessoais, perfil do navegador,
+# ambiente Python, binarios de terceiros e midia pesada.
+.venv/
+dados/
+criativos/
+bin/
+Doka-Links-YouTube/
+memoria/
+.claude/
+CLAUDE.md
+Doka.exe
+__pycache__/
+*.pyc
+*.log

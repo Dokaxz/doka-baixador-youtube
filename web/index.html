@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Doka Links YouTube</title>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="preload" href="fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<!--DOKA-PONTE-->
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-link" viewBox="0 0 20 20"><path d="M8.6 11.4a3.1 3.1 0 0 0 4.4 0l2.6-2.6a3.1 3.1 0 1 0-4.4-4.4l-1 1"/><path d="M11.4 8.6a3.1 3.1 0 0 0-4.4 0l-2.6 2.6a3.1 3.1 0 1 0 4.4 4.4l1-1"/></symbol>
+  <symbol id="i-colar" viewBox="0 0 20 20"><rect x="4.75" y="4" width="10.5" height="13" rx="2"/><path d="M7.75 4v-.6c0-.6.5-1.15 1.15-1.15h2.2c.6 0 1.15.5 1.15 1.15V4"/><path d="M7.75 9.25h4.5M7.75 12.25h3"/></symbol>
+  <symbol id="i-pasta" viewBox="0 0 20 20"><path d="M2.75 6.25c0-.83.67-1.5 1.5-1.5h3.4l1.7 1.9h6.4c.83 0 1.5.67 1.5 1.5v6.6c0 .83-.67 1.5-1.5 1.5H4.25c-.83 0-1.5-.67-1.5-1.5z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 20 20"><path d="M6 6l8 8M14 6l-8 8"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 20 20"><path d="M5 10.4l3.3 3.3L15.2 6.8"/></symbol>
+  <symbol id="i-baixar" viewBox="0 0 20 20"><path d="M10 3.25v9.5M6.25 9.25 10 13l3.75-3.75"/><path d="M3.75 13.5v1.25c0 .83.67 1.5 1.5 1.5h9.5c.83 0 1.5-.67 1.5-1.5V13.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 20 20"><path d="M7 5.6v8.8c0 .5.55.8.97.53l6.75-4.4a.63.63 0 0 0 0-1.06L7.97 5.07A.63.63 0 0 0 7 5.6z"/></symbol>
+  <symbol id="i-repetir" viewBox="0 0 20 20"><path d="M15.6 10.2a5.6 5.6 0 1 1-1.75-4.3"/><path d="M15.75 3.75v3.5h-3.5"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 20 20"><path d="M3.5 5.75h9M3.5 9.75h9M3.5 13.75h5.5"/><path d="M13.5 12v4.5l3.6-2.25z"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 20 20"><path d="M10 3.6 17.2 16H2.8z"/><path d="M10 8.5v3.4M10 13.9v.1"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 20 20"><path d="M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5"/></symbol>
+  <symbol id="i-som" viewBox="0 0 20 20"><path d="M3.25 7.75h2.9L10 4.5v11l-3.85-3.25h-2.9z"/><path d="M13 7.3a3.6 3.6 0 0 1 0 5.4M15.25 5a6.7 6.7 0 0 1 0 10"/></symbol>
+  <symbol id="i-musica" viewBox="0 0 20 20"><path d="M7.5 14.5V4.75l8-1.5v9.75"/><circle cx="5.5" cy="14.5" r="2"/><circle cx="13.5" cy="13" r="2"/></symbol>
+</svg>
+
+<div class="app" id="app" data-modo="av" data-aba="youtube">
+  <header class="topo">
+    <div class="marca">
+      <span class="marca-faixas" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="marca-nome">doka</span>
+      <span class="marca-sub">links youtube</span>
+    </div>
+    <nav class="segmentado abas" id="abas" role="tablist" aria-label="Seções">
+      <button type="button" role="tab" data-aba="youtube" aria-selected="true" aria-controls="mesa">
+        <svg class="ic" aria-hidden="true"><use href="#i-link"/></svg>YouTube
+      </button>
+      <button type="button" role="tab" data-aba="musicas" aria-selected="false" aria-controls="musicas">
+        <svg class="ic" aria-hidden="true"><use href="#i-musica"/></svg>Músicas
+      </button>
+    </nav>
+    <button class="destino" id="destino" type="button" title="Escolher a pasta onde os arquivos são salvos">
+      <svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg>
+      <span class="destino-rotulo">Salvar em</span>
+      <span class="destino-nome" id="destino-nome">Downloads</span>
+    </button>
+  </header>
+
+  <main class="mesa" id="mesa">
+    <div class="falta" id="falta" role="status" hidden></div>
+    <form class="link" id="form-link" autocomplete="off" novalidate>
+      <label class="link-campo">
+        <svg class="ic" aria-hidden="true"><use href="#i-link"/></svg>
+        <input id="link" name="link" type="text" inputmode="url" spellcheck="false" autocapitalize="off"
+               placeholder="Cole o link de um vídeo do YouTube" aria-label="Link do vídeo">
+        <span class="link-corrida" aria-hidden="true"></span>
+      </label>
+      <button class="botao" id="acao-link" type="button">
+        <svg class="ic" aria-hidden="true"><use href="#i-colar"/></svg><span>Colar</span>
+      </button>
+    </form>
+    <div class="sugestao" id="sugestao" hidden>
+      <button class="sugestao-usar" id="sugestao-usar" type="button">
+        <span class="sugestao-titulo">Usar o link copiado</span>
+        <span class="sugestao-url" id="sugestao-url"></span>
+      </button>
+      <button class="icone-botao" id="sugestao-fechar" type="button" title="Dispensar">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <p class="link-erro" id="link-erro" role="alert" hidden></p>
+    <div class="palco" id="palco"></div>
+  </main>
+
+  <section class="musicas" id="musicas" aria-label="Estourar músicas" hidden>
+    <div class="musicas-corpo">
+      <div class="musicas-cabeca">
+        <h1>Estourar músicas</h1>
+        <p>Escolha músicas do seu PC ou uma pasta inteira, ou arraste tudo para esta janela.
+           O Doka cria cópias estouradas e não mexe nas originais.</p>
+        <p class="ajuda">Em “Escolher pasta”, entre na pasta e clique em qualquer música: todas as músicas
+           dela (e das subpastas) entram de uma vez.</p>
+        <div class="musicas-acoes">
+          <button class="botao" id="mus-arquivos" type="button">
+            <svg class="ic" aria-hidden="true"><use href="#i-musica"/></svg><span>Escolher músicas</span>
+          </button>
+          <button class="botao" id="mus-pasta" type="button">
+            <svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg><span>Escolher pasta</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="opcoes musicas-opcoes">
+        <div class="opcao">
+          <span class="opcao-rotulo">Volume</span>
+          <div class="opcao-corpo"><div id="mus-volumes"></div><p class="ajuda" id="mus-ajuda-volume"></p></div>
+        </div>
+        <div class="opcao">
+          <span class="opcao-rotulo">Formato</span>
+          <div class="opcao-corpo"><div id="mus-formatos"></div><p class="ajuda" id="mus-ajuda-formato"></p></div>
+        </div>
+      </div>
+
+      <div class="musicas-topo" id="mus-topo" hidden>
+        <h2 id="mus-contagem"></h2>
+        <span class="musicas-topo-acoes">
+          <button class="link-discreto" id="mus-abrir-pasta" type="button">Abrir pasta das estouradas</button>
+          <button class="link-discreto" id="mus-limpar" type="button">Limpar lista</button>
+        </span>
+      </div>
+      <ol class="musicas-lista" id="mus-lista"></ol>
+      <div class="musicas-vazia" id="mus-vazia">
+        <svg class="ic" aria-hidden="true"><use href="#i-som"/></svg>
+        <p>Solte músicas ou pastas aqui.</p>
+      </div>
+    </div>
+    <footer class="partida musicas-barra">
+      <p class="musicas-resumo" id="mus-resumo">Nenhuma música escolhida ainda.</p>
+      <button class="baixar" id="mus-estourar" type="button" disabled>
+        <svg class="ic" aria-hidden="true"><use href="#i-som"/></svg><span>Estourar tudo</span>
+      </button>
+    </footer>
+  </section>
+
+  <footer class="partida" id="partida" hidden>
+    <ol class="rota" id="rota" aria-label="O que vai acontecer"></ol>
+    <button class="baixar" id="baixar" type="button">
+      <svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Baixar</span>
+    </button>
+  </footer>
+
+  <aside class="fila" aria-label="Downloads">
+    <div class="fila-topo">
+      <h2>Downloads</h2>
+      <button class="link-discreto" id="limpar" type="button" hidden>Limpar concluídos</button>
+    </div>
+    <ol class="fila-lista" id="fila"></ol>
+    <div class="fila-vazia" id="fila-vazia">
+      <span class="fila-vazia-linha" aria-hidden="true"><i></i><i></i><i></i></span>
+      <p>Nada baixando agora.</p>
+      <p class="menor">Cada download aparece aqui com o trajeto: baixa, junta e fica pronto.</p>
+    </div>
+    <div class="fila-rodape">
+      <span class="versao" id="versao">yt-dlp</span>
+      <span class="fila-rodape-acoes">
+        <button class="link-discreto" id="abrir-pasta" type="button">Abrir pasta</button>
+        <button class="link-discreto" id="atualizar" type="button">Atualizar yt-dlp</button>
+      </span>
+    </div>
+  </aside>
+</div>
+
+<div class="avisos" id="avisos" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
