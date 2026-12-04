@@ -307,8 +307,10 @@ class Fila:
             t = self._pendentes.get()
             if t is None:
                 return
-            if t.cancelada or t.estado != 'fila':
-                continue
+            with self._trava:  # a mesma tarefa pode estar duas vezes na fila (cancelada e repetida)
+                if t.cancelada or t.estado != 'fila':
+                    continue
+                t.estado = 'baixando'
             try:
                 self._rodar(t)
             except Exception:
@@ -361,7 +363,8 @@ class Fila:
     def _finalizar(self, t: Tarefa, rc: int, finais: list[str]) -> None:
         if t.cancelada:
             t.estado, t.mensagem = 'cancelado', 'Cancelado'
-            self._limpar_parciais(t, tudo=True)
+            # Numa playlist, os vídeos que já terminaram ficam; só some o que estava pela metade.
+            self._limpar_parciais(t, tudo=t.tipo != 'playlist')
             return
         existentes = [c for c in finais if os.path.isfile(c)]
         if existentes:

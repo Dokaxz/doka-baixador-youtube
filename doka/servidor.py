@@ -78,10 +78,10 @@ class Servidor:
                 metodo = getattr(servidor.api, nome, None) if nome.isidentifier() and not nome.startswith('_') else None
                 if not callable(metodo):
                     return self._responder(404)
-                tamanho = int(self.headers.get('Content-Length') or 0)
                 try:
+                    tamanho = int(self.headers.get('Content-Length') or 0)
                     argumentos = json.loads(self.rfile.read(tamanho) or b'[]') if tamanho else []
-                except json.JSONDecodeError:
+                except ValueError:  # Content-Length ou JSON inválido (JSONDecodeError é ValueError)
                     return self._responder(400)
                 if not isinstance(argumentos, list):
                     argumentos = []
