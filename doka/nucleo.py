@@ -85,6 +85,9 @@ class Ferramentas:
                                stdin=subprocess.DEVNULL, creationflags=SEM_JANELA)
         except subprocess.TimeoutExpired:
             return False, 'A atualização demorou demais. Tente de novo mais tarde.'
+        except OSError:
+            log.exception('não consegui rodar yt-dlp -U')
+            return False, 'Não consegui abrir o yt-dlp para atualizar. Veja se ele está na pasta bin.'
         saida = (p.stdout + p.stderr).decode('utf-8', 'replace')
         log.info('yt-dlp -U: %s', saida.strip())
         self.ler_versao()
