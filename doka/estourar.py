@@ -156,7 +156,7 @@ class Estourador:
                 m.estado, m.pct, m.erro, m.saida = 'fila', 0.0, None, None
                 m.volume, m.formato = volume, formato
             self._parando = False
-            if alvo and (self._trabalhador is None or not self._trabalhador.is_alive()):
+            if alvo and self._trabalhador is None:
                 self._trabalhador = threading.Thread(target=self._laco, name='estourar', daemon=True)
                 self._trabalhador.start()
             return len(alvo)
@@ -179,6 +179,7 @@ class Estourador:
             with self._trava:
                 m = next((i for i in self.itens if i.estado == 'fila'), None)
                 if m is None or self._parando:
+                    self._trabalhador = None  # sai dentro da trava: estourar() sabe que precisa de outro
                     return
                 m.estado = 'processando'
             try:
