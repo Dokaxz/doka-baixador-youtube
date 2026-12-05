@@ -7,6 +7,7 @@ import sys
 import threading
 
 from .api import Api
+from .cortar import Cortador
 from .estourar import Estourador
 from .midia import Leitor, limpar_leituras_antigas
 from .nucleo import Ferramentas, Historico, Preferencias, configurar_log
@@ -25,11 +26,13 @@ class Nucleo:
         self.leitor = Leitor(self.ferramentas)
         self.fila = Fila(self.ferramentas, Historico())
         self.estourador = Estourador(self.ferramentas, lambda: self.prefs.dados['pasta'])
+        self.cortador = Cortador(self.ferramentas, lambda: self.prefs.dados['pasta'])
 
     def encerrar(self) -> None:
         self.encerrando = True
         self.fila.encerrar()
         self.estourador.encerrar()
+        self.cortador.encerrar()
 
 
 def _argumento(args: list[str], nome: str, padrao: int) -> int:

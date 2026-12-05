@@ -807,7 +807,7 @@ async function atualizarFila() {
   } finally {
     filaOcupada = false;
     if (filaDeNovo) { filaDeNovo = false; atualizarFila(); }
-    else timerFila = setTimeout(atualizarFila, ativa ? 400 : 2000);
+    else if (!document.hidden) timerFila = setTimeout(atualizarFila, ativa ? 400 : 10000);
   }
 }
 
@@ -1006,10 +1006,14 @@ function definirAba(aba) {
   $('#app').dataset.aba = aba;
   $('#mesa').hidden = aba !== 'youtube';
   $('#musicas').hidden = aba !== 'musicas';
+  $('#cortar').hidden = aba !== 'cortar';
+  if (aba !== 'cortar' && !corVideo.paused) corVideo.pause();
+  ponte.chamar('definir_aba', aba).catch(() => {});
   for (const b of document.querySelectorAll('#abas [role=tab]')) {
     b.setAttribute('aria-selected', String(b.dataset.aba === aba));
   }
   if (aba === 'musicas') atualizarMusicas();
+  else if (aba === 'cortar') atualizarCortes();
   else atualizarRota();
 }
 
@@ -1163,7 +1167,8 @@ async function atualizarMusicas() {
     }
   } catch { /* tenta de novo no próximo ciclo */ }
   const rapido = mus.ocupado || est.aba === 'musicas';
-  mus.timer = setTimeout(atualizarMusicas, rapido ? (mus.ocupado ? 500 : 1500) : 5000);
+  clearTimeout(mus.timer);
+  if (!document.hidden && (rapido || mus.ocupado)) mus.timer = setTimeout(atualizarMusicas, mus.ocupado ? 500 : 5000);
 }
 
 async function acaoMusica(nome, ...args) {
@@ -1198,6 +1203,394 @@ async function estourarMusicas() {
   if (r?.ok) aviso(`Estourando ${r.quantidade} ${r.quantidade === 1 ? 'música' : 'músicas'} em ${rotuloVolume(mus.volume)}…`);
 }
 
+/* ================= cortar clipes ================= */
+
+const cor = {
+  clipe: null, ini: 0, fim: 0, trechos: [], modo: 'rapido', volume: 100,
+  cortes: [], ocupado: false, linhas: new Map(), timer: 0, ateFim: null, arrastando: null, quadro: 0,
+};
+const corVideo = $('#cor-video');
+
+const MODOS_CORTE = {
+  rapido: { nome: 'Rápido', ajuda: 'Sai na hora e sem perder qualidade. O começo pode voltar alguns segundos, porque o corte cai no quadro-chave mais próximo.' },
+  preciso: { nome: 'Preciso', ajuda: 'Corta exatamente nas marcas. Demora mais porque refaz o vídeo (sai em MP4).' },
+};
+
+function tempoCorte(s) {
+  s = Math.max(0, s || 0);
+  const m = Math.floor(s / 60), seg = s - m * 60;
+  const h = Math.floor(m / 60);
+  const ss = seg.toFixed(1).padStart(4, '0');
+  return h ? `${h}:${String(m % 60).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+function duracaoClipe() {
+  return cor.clipe?.duracao || corVideo.duration || 0;
+}
+
+function montarCortar() {
+  const modos = grupo('chips', Object.entries(MODOS_CORTE).map(([id, m]) => [id, m.nome]), (m) => {
+    cor.modo = m;
+    sincronizarCortar();
+  }, 'Tipo de corte');
+  $('#cor-modos').replaceWith(Object.assign(modos, { id: 'cor-modos' }));
+  const volumes = grupo('chips', VOLUMES.map((v) => [String(v), rotuloVolume(v)]), (v) => {
+    cor.volume = Number(v);
+    sincronizarCortar();
+  }, 'Volume do corte');
+  $('#cor-volumes').replaceWith(Object.assign(volumes, { id: 'cor-volumes' }));
+  sincronizarCortar();
+}
+
+function abrirClipe(r) {
+  if (!r) return;
+  if (r.erro) {
+    aviso(r.erro, { tipo: 'erro' });
+    return;
+  }
+  if (!r.ok || !r.clipe) return;
+  const c = (cor.clipe = r.clipe);
+  cor.ini = 0;
+  cor.fim = c.duracao;
+  cor.trechos = [];
+  cor.ateFim = null;
+  $('#cor-aviso').hidden = true;
+  corVideo.src = c.url;
+  $('#cor-nome').textContent = c.nome;
+  const meta = [tempoCorte(c.duracao), c.largura ? `${c.largura}×${c.altura}` : null,
+    c.fps ? `${Math.round(c.fps)} fps` : null, tamanho(c.tamanho)].filter(Boolean);
+  $('#cor-meta').textContent = meta.join(' · ');
+  $('#cor-cabeca').hidden = true;
+  $('#cor-editor').hidden = false;
+  renderTrechos();
+  sincronizarCortar();
+}
+
+async function escolherClipe() {
+  let r;
+  try { r = await ponte.chamar('cortar_escolher'); } catch { r = { erro: 'Não consegui abrir a janela de escolher o clipe.' }; }
+  abrirClipe(r);
+}
+
+// Chamado pela janela nativa quando um vídeo é arrastado para a aba Cortar.
+window.clipeSolto = (r) => {
+  definirAba('cortar');
+  abrirClipe(r);
+};
+
+corVideo.addEventListener('error', async () => {
+  if (!cor.clipe || cor.clipe.previa) {
+    if (cor.clipe) mostrarAvisoPlayer('O player não abriu esse vídeo. Ainda dá para cortar: marque os tempos e salve.');
+    return;
+  }
+  mostrarAvisoPlayer('Preparando o vídeo para o player… (o corte usa o arquivo original)');
+  let r;
+  try { r = await ponte.chamar('cortar_previa'); } catch { r = { erro: 'Não consegui preparar o vídeo.' }; }
+  if (r?.ok) {
+    cor.clipe = r.clipe;
+    corVideo.src = r.clipe.url;
+    $('#cor-aviso').hidden = true;
+  } else mostrarAvisoPlayer(r?.erro || 'Não consegui preparar o vídeo.');
+});
+
+function mostrarAvisoPlayer(texto) {
+  const a = $('#cor-aviso');
+  a.textContent = texto;
+  a.hidden = false;
+}
+
+function pularPara(t) {
+  const d = duracaoClipe();
+  if (!d) return;
+  corVideo.currentTime = Math.min(Math.max(0, t), d);
+  desenharLinha();
+}
+
+function alternarTocar() {
+  if (!cor.clipe) return;
+  if (corVideo.paused) {
+    cor.ateFim = null;
+    corVideo.play().catch(() => {});
+  } else corVideo.pause();
+}
+
+function verTrecho(ini = cor.ini, fim = cor.fim) {
+  if (!cor.clipe) return;
+  corVideo.currentTime = ini;
+  cor.ateFim = fim;
+  corVideo.play().catch(() => {});
+}
+
+function marcarInicio() {
+  if (!cor.clipe) return;
+  cor.ini = Math.min(corVideo.currentTime, duracaoClipe() - 0.1);
+  if (cor.fim <= cor.ini + 0.05) cor.fim = duracaoClipe();
+  sincronizarCortar();
+}
+
+function marcarFim() {
+  if (!cor.clipe) return;
+  cor.fim = Math.max(corVideo.currentTime, 0.1);
+  if (cor.ini >= cor.fim - 0.05) cor.ini = 0;
+  sincronizarCortar();
+}
+
+function adicionarTrecho() {
+  if (!cor.clipe) return;
+  if (cor.fim - cor.ini < 0.1) {
+    aviso('Marque um trecho maior.', { tipo: 'erro' });
+    return;
+  }
+  const repetido = cor.trechos.some((t) => Math.abs(t.ini - cor.ini) < 0.05 && Math.abs(t.fim - cor.fim) < 0.05);
+  if (repetido) {
+    aviso('Esse trecho já está na lista.');
+    return;
+  }
+  cor.trechos.push({ ini: cor.ini, fim: cor.fim });
+  cor.trechos.sort((a, b) => a.ini - b.ini);
+  renderTrechos();
+  sincronizarCortar();
+  aviso(`Trecho adicionado (${tempoCorte(cor.ini)} → ${tempoCorte(cor.fim)}).`);
+}
+
+function desenharLinha() {
+  const d = duracaoClipe();
+  if (!d) return;
+  const pct = (t) => `${(Math.min(Math.max(t, 0), d) / d) * 100}%`;
+  const sel = $('#cor-selecao');
+  sel.style.left = pct(cor.ini);
+  sel.style.width = `${((cor.fim - cor.ini) / d) * 100}%`;
+  $('#cor-pega-ini').style.left = pct(cor.ini);
+  $('#cor-pega-fim').style.left = pct(cor.fim);
+  $('#cor-agulha').style.left = pct(corVideo.currentTime);
+  $('#cor-tempo').textContent = `${tempoCorte(corVideo.currentTime)} / ${tempoCorte(d)}`;
+}
+
+function renderMarcados() {
+  const d = duracaoClipe();
+  $('#cor-marcados').replaceChildren(...(d ? cor.trechos.map((t) => el('i', {
+    style: `left:${(t.ini / d) * 100}%;width:${((t.fim - t.ini) / d) * 100}%`,
+  })) : []));
+}
+
+function renderTrechos() {
+  const lista = $('#cor-trechos');
+  lista.replaceChildren(...cor.trechos.map((t, i) => el('li', { class: 'musica' },
+    el('span', { class: 'musica-texto' },
+      el('span', { class: 'musica-nome', text: `Trecho ${i + 1}` }),
+      el('span', { class: 'musica-info', text: `${tempoCorte(t.ini)} → ${tempoCorte(t.fim)} · ${(t.fim - t.ini).toFixed(1)} s` })),
+    el('span', { class: 'musica-acoes' },
+      el('button', { class: 'botao-mini', type: 'button', onclick: () => verTrecho(t.ini, t.fim) }, icone('play'), 'Ver'),
+      el('button', { class: 'botao-mini', type: 'button', title: 'Usar como seleção para ajustar', onclick: () => {
+        cor.ini = t.ini; cor.fim = t.fim; pularPara(t.ini); sincronizarCortar();
+      } }, 'Ajustar'),
+      el('button', { class: 'icone-botao', type: 'button', title: 'Tirar da lista', 'aria-label': `Tirar o trecho ${i + 1}`,
+        onclick: () => { cor.trechos.splice(i, 1); renderTrechos(); sincronizarCortar(); } }, icone('x'))))));
+  renderMarcados();
+}
+
+function sincronizarCortar() {
+  marcar($('#cor-modos'), cor.modo);
+  marcar($('#cor-volumes'), cor.volume);
+  $('#cor-ajuda-modo').textContent = MODOS_CORTE[cor.modo].ajuda;
+  $('#cor-ajuda-volume').textContent = cor.volume === 100 ? 'O som fica como está no clipe.' : ajudaVolume(cor.volume);
+  const n = cor.trechos.length;
+  $('#cor-topo-trechos').hidden = n === 0;
+  $('#cor-contagem').textContent = n === 1 ? '1 trecho na lista' : `${n} trechos na lista`;
+  if (cor.clipe) {
+    $('#cor-ajuda-sel').textContent = `Seleção: ${tempoCorte(cor.ini)} → ${tempoCorte(cor.fim)} (${(cor.fim - cor.ini).toFixed(1)} s). `
+      + 'Espaço toca/pausa · I e O marcam · ← → andam 1 s (Shift: 5 s) · , e . andam um quadro.';
+  }
+  const b = $('#cor-salvar');
+  const quantos = n || (cor.clipe ? 1 : 0);
+  b.disabled = !cor.clipe;
+  b.lastElementChild.textContent = quantos > 1 ? `Salvar ${quantos} cortes` : 'Salvar corte';
+  if (!cor.clipe) $('#cor-resumo').textContent = 'Nenhum clipe aberto.';
+  else if (cor.ocupado) {
+    const feitos = cor.cortes.filter((x) => x.estado === 'pronto').length;
+    $('#cor-resumo').textContent = `Salvando… ${feitos} de ${cor.cortes.length} prontos`;
+  } else {
+    const alvo = n ? `${n} ${n === 1 ? 'trecho' : 'trechos'}` : `${(cor.fim - cor.ini).toFixed(1)} s`;
+    $('#cor-resumo').replaceChildren(el('b', { text: alvo }),
+      ` · ${MODOS_CORTE[cor.modo].nome.toLowerCase()}${cor.volume !== 100 ? ` · volume ${rotuloVolume(cor.volume)}` : ''} · salva em “Clipes cortados”`);
+  }
+  desenharLinha();
+  renderMarcados();
+}
+
+async function salvarCortes() {
+  if (!cor.clipe) return;
+  const trechos = (cor.trechos.length ? cor.trechos : [{ ini: cor.ini, fim: cor.fim }]).map((t) => [t.ini, t.fim]);
+  let r;
+  try { r = await ponte.chamar('cortar_exportar', trechos, cor.modo, cor.volume); } catch { r = { erro: 'Não consegui salvar agora.' }; }
+  if (r?.erro) {
+    aviso(r.erro, { tipo: 'erro' });
+    return;
+  }
+  aviso(`Salvando ${r.quantidade} ${r.quantidade === 1 ? 'corte' : 'cortes'}…`);
+  cor.trechos = [];
+  renderTrechos();
+  atualizarCortes();
+}
+
+function atualizarLinhaCorte(li, x) {
+  const chave = [x.estado, Math.floor(x.pct), x.erro, x.saida_nome].join('|');
+  if (li.dataset.chave === chave) return;
+  li.dataset.chave = chave;
+  li.dataset.estado = x.estado;
+  li.nome.textContent = x.saida_nome || `${x.origem} · ${tempoCorte(x.ini)} → ${tempoCorte(x.fim)}`;
+  li.nome.title = li.nome.textContent;
+  const modo = MODOS_CORTE[x.modo]?.nome || x.modo;
+  li.info.textContent = x.estado === 'pronto' ? `Pronto · ${(x.fim - x.ini).toFixed(1)} s · ${modo.toLowerCase()}`
+    : x.estado === 'erro' ? (x.erro || 'Erro')
+      : x.estado === 'processando' ? `Cortando${x.pct ? ` · ${Math.floor(x.pct)}%` : '…'}` : 'Na fila';
+  li.barra.firstChild.style.width = `${x.estado === 'pronto' ? 100 : x.estado === 'processando' ? x.pct : 0}%`;
+  const acoes = [];
+  if (x.estado === 'pronto') {
+    acoes.push(el('button', { class: 'botao-mini', type: 'button', onclick: () => acaoCorte('cortar_abrir', x.id) }, icone('play'), 'Abrir'));
+    acoes.push(el('button', { class: 'botao-mini', type: 'button', onclick: () => acaoCorte('cortar_mostrar', x.id) }, icone('pasta'), 'Mostrar'));
+  }
+  if (!['fila', 'processando'].includes(x.estado)) {
+    acoes.push(el('button', { class: 'icone-botao', type: 'button', title: 'Tirar da lista',
+      onclick: () => acaoCorte('cortar_remover', x.id) }, icone('x')));
+  }
+  li.acoes.replaceChildren(...acoes);
+}
+
+function renderCortes() {
+  const lista = $('#cor-cortes');
+  const vivos = new Set();
+  let anterior = null;
+  for (const x of [...cor.cortes].reverse()) {
+    vivos.add(x.id);
+    let li = cor.linhas.get(x.id);
+    if (!li) {
+      li = criarLinhaMusica(x);
+      cor.linhas.set(x.id, li);
+    }
+    atualizarLinhaCorte(li, x);
+    const esperado = anterior ? anterior.nextSibling : lista.firstChild;
+    if (esperado !== li) lista.insertBefore(li, esperado);
+    anterior = li;
+  }
+  for (const [id, li] of cor.linhas) {
+    if (!vivos.has(id)) { li.remove(); cor.linhas.delete(id); }
+  }
+  $('#cor-topo-cortes').hidden = cor.cortes.length === 0;
+}
+
+async function atualizarCortes() {
+  clearTimeout(cor.timer);
+  try {
+    const r = await ponte.chamar('cortar_estado');
+    const terminou = cor.ocupado && !r.ocupado;
+    cor.cortes = r.cortes || [];
+    cor.ocupado = Boolean(r.ocupado);
+    renderCortes();
+    sincronizarCortar();
+    if (terminou) {
+      const ok = cor.cortes.filter((x) => x.estado === 'pronto').length;
+      const erros = cor.cortes.filter((x) => x.estado === 'erro').length;
+      aviso(erros ? `${ok} prontos, ${erros} com erro.` : 'Cortes prontos!', {
+        tipo: erros && !ok ? 'erro' : 'info',
+        acao: ok ? ['Abrir pasta', () => ponte.chamar('cortar_abrir_pasta')] : null,
+        tempo: 9000,
+      });
+    }
+  } catch { /* tenta de novo */ }
+  const rapido = cor.ocupado || est.aba === 'cortar';
+  clearTimeout(cor.timer);
+  if (!document.hidden && (rapido || cor.ocupado)) cor.timer = setTimeout(atualizarCortes, cor.ocupado ? 500 : 5000);
+}
+
+async function acaoCorte(nome, ...args) {
+  let r;
+  try { r = await ponte.chamar(nome, ...args); } catch { r = { erro: 'Não consegui fazer isso agora.' }; }
+  if (r?.erro) aviso(r.erro, { tipo: 'erro' });
+  atualizarCortes();
+}
+
+function tempoDoPonteiro(e) {
+  const caixa = $('#cor-linha').getBoundingClientRect();
+  return Math.min(Math.max(0, (e.clientX - caixa.left) / caixa.width), 1) * duracaoClipe();
+}
+
+function ligarLinhaDoTempo() {
+  const linha = $('#cor-linha');
+  linha.addEventListener('pointerdown', (e) => {
+    if (!cor.clipe) return;
+    const caixa = linha.getBoundingClientRect();
+    const d = duracaoClipe();
+    const x = (t) => caixa.left + (t / d) * caixa.width;
+    if (Math.abs(e.clientX - x(cor.ini)) <= 9) cor.arrastando = 'ini';
+    else if (Math.abs(e.clientX - x(cor.fim)) <= 9) cor.arrastando = 'fim';
+    else cor.arrastando = 'agulha';
+    linha.setPointerCapture(e.pointerId);
+    moverPonteiro(e);
+  });
+  linha.addEventListener('pointermove', (e) => { if (cor.arrastando) moverPonteiro(e); });
+  const soltar = () => { cor.arrastando = null; };
+  linha.addEventListener('pointerup', soltar);
+  linha.addEventListener('pointercancel', soltar);
+}
+
+function moverPonteiro(e) {
+  const t = tempoDoPonteiro(e);
+  if (cor.arrastando === 'ini') {
+    cor.ini = Math.min(t, cor.fim - 0.1);
+    pularPara(cor.ini);
+  } else if (cor.arrastando === 'fim') {
+    cor.fim = Math.max(t, cor.ini + 0.1);
+    pularPara(cor.fim);
+  } else {
+    cor.ateFim = null;
+    pularPara(t);
+  }
+  sincronizarCortar();
+}
+
+function laçoDoPlayer() {
+  if (cor.ateFim != null && corVideo.currentTime >= cor.ateFim) {
+    corVideo.pause();
+    corVideo.currentTime = cor.ateFim;
+    cor.ateFim = null;
+  }
+  desenharLinha();
+  if (!corVideo.paused) cor.quadro = requestAnimationFrame(laçoDoPlayer);
+}
+
+corVideo.addEventListener('play', () => {
+  $('#cor-tocar').replaceChildren(icone('pausa'), el('span', { text: 'Pausar' }));
+  cancelAnimationFrame(cor.quadro);
+  cor.quadro = requestAnimationFrame(laçoDoPlayer);
+});
+corVideo.addEventListener('pause', () => {
+  $('#cor-tocar').replaceChildren(icone('play'), el('span', { text: 'Tocar' }));
+  desenharLinha();
+});
+corVideo.addEventListener('seeked', desenharLinha);
+corVideo.addEventListener('loadedmetadata', desenharLinha);
+corVideo.addEventListener('click', alternarTocar);
+
+function teclaCortar(e) {
+  if (est.aba !== 'cortar' || !cor.clipe) return false;
+  const quadro = 1 / (cor.clipe.fps || 30);
+  const passo = e.shiftKey ? 5 : 1;
+  const acoes = {
+    ' ': alternarTocar, i: marcarInicio, I: marcarInicio, o: marcarFim, O: marcarFim,
+    ArrowLeft: () => { corVideo.pause(); pularPara(corVideo.currentTime - passo); },
+    ArrowRight: () => { corVideo.pause(); pularPara(corVideo.currentTime + passo); },
+    ',': () => { corVideo.pause(); pularPara(corVideo.currentTime - quadro); },
+    '.': () => { corVideo.pause(); pularPara(corVideo.currentTime + quadro); },
+    Enter: adicionarTrecho,
+  };
+  const f = acoes[e.key];
+  if (!f) return false;
+  e.preventDefault();
+  f();
+  return true;
+}
+
 /* ================= eventos ================= */
 
 function ligarEventos() {
@@ -1213,6 +1606,17 @@ function ligarEventos() {
     if (r?.ok) avisarAdicionadas(r.adicionadas);
   });
   $('#mus-estourar').addEventListener('click', estourarMusicas);
+  $('#cor-abrir').addEventListener('click', escolherClipe);
+  $('#cor-trocar').addEventListener('click', escolherClipe);
+  $('#cor-tocar').addEventListener('click', alternarTocar);
+  $('#cor-ini').addEventListener('click', marcarInicio);
+  $('#cor-fim').addEventListener('click', marcarFim);
+  $('#cor-ver').addEventListener('click', () => verTrecho());
+  $('#cor-adicionar').addEventListener('click', adicionarTrecho);
+  $('#cor-salvar').addEventListener('click', salvarCortes);
+  $('#cor-limpar').addEventListener('click', () => { cor.trechos = []; renderTrechos(); sincronizarCortar(); });
+  $('#cor-abrir-pasta').addEventListener('click', () => acaoCorte('cortar_abrir_pasta'));
+  ligarLinhaDoTempo();
   $('#mus-limpar').addEventListener('click', () => acaoMusica('musicas_limpar'));
   $('#mus-abrir-pasta').addEventListener('click', () => acaoMusica('musicas_abrir_pasta'));
 
@@ -1277,6 +1681,11 @@ function ligarEventos() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.ctrlKey) {
+      if (est.aba === 'cortar') {
+        e.preventDefault();
+        if (!$('#cor-salvar').disabled) salvarCortes();
+        return;
+      }
       if (est.aba === 'musicas') {
         if (!$('#mus-estourar').disabled) {
           e.preventDefault();
@@ -1291,6 +1700,8 @@ function ligarEventos() {
       return;
     }
     if (e.target.closest?.('input, select, textarea') || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (teclaCortar(e)) return;
     const modo = { 1: 'av', 2: 'a', 3: 'v' }[e.key];
     if (modo && est.aba === 'youtube') definirModo(modo);
   });
@@ -1301,6 +1712,7 @@ function ligarEventos() {
 async function iniciar() {
   ligarEventos();
   montarMusicas();
+  montarCortar();
   atualizarAcaoLink();
   renderPalco();
   await ponte.pronta;
@@ -1328,8 +1740,42 @@ async function iniciar() {
   renderPalco();
   atualizarFila();
   atualizarMusicas();
+  atualizarCortes();
   verificarAreaDeTransferencia();
   link.focus();
 }
+
+// Arrastar arquivos para a janela. O WebView2 só passa o caminho completo para o Python
+// por postMessageWithAdditionalObjects; sem isso, ele abriria o arquivo no lugar do app.
+function temArquivos(e) {
+  return [...(e.dataTransfer?.types || [])].includes('Files');
+}
+window.addEventListener('dragover', (e) => {
+  if (!temArquivos(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  document.body.classList.add('soltando');
+});
+window.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('soltando');
+});
+window.addEventListener('drop', (e) => {
+  document.body.classList.remove('soltando');
+  if (!temArquivos(e)) return;
+  e.preventDefault();
+  const arquivos = e.dataTransfer.files;
+  const ponte = window.chrome?.webview;
+  if (ponte?.postMessageWithAdditionalObjects && arquivos.length) {
+    ponte.postMessageWithAdditionalObjects('FilesDropped', arquivos);
+  }
+});
+
+// Janela minimizada: para de consultar. Ao voltar, atualiza tudo uma vez.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  atualizarFila();
+  atualizarMusicas();
+  atualizarCortes();
+});
 
 iniciar();

@@ -747,6 +747,60 @@ kbd {
 .musicas-resumo { min-width: 0; color: var(--texto-2); font-variant-numeric: tabular-nums; }
 .musicas-resumo b { color: var(--texto); font-weight: 650; }
 
+/* ---------- cortar clipes ---------- */
+
+.cortar .musicas-vazia { margin-top: 28px; }
+.cortar-editor { max-width: 980px; animation: surgir 0.45s var(--ease); }
+.cortar-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.cortar-titulo { min-width: 0; display: grid; gap: 3px; }
+.cortar-titulo b { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cortar-titulo span { color: var(--texto-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.cortar-palco {
+  position: relative; margin-top: 16px;
+  border: 1px solid var(--linha); border-radius: 13px; overflow: hidden;
+  background: #000;
+}
+.cortar-palco video { display: block; width: 100%; max-height: 46vh; background: #000; cursor: pointer; }
+.cortar-aviso {
+  position: absolute; left: 12px; right: 12px; bottom: 12px;
+  padding: 9px 12px; border-radius: 9px;
+  background: color-mix(in oklab, var(--elev) 92%, transparent); color: var(--texto-2); font-size: 13px;
+}
+
+.cortar-linha {
+  position: relative; height: 44px; margin-top: 14px;
+  cursor: pointer; touch-action: none; user-select: none; outline: none;
+}
+.cortar-linha:focus-visible { outline: 2px solid var(--texto); outline-offset: 3px; border-radius: 6px; }
+.cortar-trilho { position: absolute; left: 0; right: 0; top: 18px; height: 8px; border-radius: 4px; background: var(--apagado); }
+.cortar-marcados i { position: absolute; top: 18px; height: 8px; background: var(--texto-3); border-radius: 2px; opacity: 0.55; }
+.cortar-selecao {
+  position: absolute; top: 12px; height: 20px; border-radius: 5px;
+  background: color-mix(in oklab, var(--texto) 22%, transparent);
+  box-shadow: inset 0 0 0 2px var(--texto);
+}
+.cortar-pega {
+  position: absolute; top: 6px; width: 6px; height: 32px; margin-left: -3px;
+  border-radius: 3px; background: var(--texto); cursor: ew-resize;
+}
+.cortar-agulha {
+  position: absolute; top: 0; width: 2px; height: 44px; margin-left: -1px;
+  background: var(--c-erro); pointer-events: none;
+}
+.cortar-agulha::before {
+  content: ''; position: absolute; top: -2px; left: -4px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--c-erro);
+}
+
+.cortar-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cortar-tempo { color: var(--texto-2); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 120px; }
+.cortar-espaco { flex: 1; }
+.cortar-controles kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px;
+  border: 1px solid var(--linha-2); border-radius: 4px;
+  color: var(--texto-3); font: inherit; font-size: 11px;
+}
+
 @media (max-width: 1120px) {
   .app { grid-template-columns: minmax(0, 1fr) 320px; }
   .musicas-corpo { padding: 28px 28px 24px; }
@@ -777,4 +831,10 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Arrastando arquivos por cima da janela */
+body.soltando .musicas-vazia {
+  border-color: var(--c-texto, #fff);
+  background: rgba(255, 255, 255, 0.06);
 }

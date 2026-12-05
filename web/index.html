@@ -24,6 +24,8 @@
   <symbol id="i-alerta" viewBox="0 0 20 20"><path d="M10 3.6 17.2 16H2.8z"/><path d="M10 8.5v3.4M10 13.9v.1"/></symbol>
   <symbol id="i-seta" viewBox="0 0 20 20"><path d="M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5"/></symbol>
   <symbol id="i-som" viewBox="0 0 20 20"><path d="M3.25 7.75h2.9L10 4.5v11l-3.85-3.25h-2.9z"/><path d="M13 7.3a3.6 3.6 0 0 1 0 5.4M15.25 5a6.7 6.7 0 0 1 0 10"/></symbol>
+  <symbol id="i-tesoura" viewBox="0 0 20 20"><circle cx="5.5" cy="6" r="2.25"/><circle cx="5.5" cy="14" r="2.25"/><path d="M7.4 7.3 16.5 14M7.4 12.7 16.5 6"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 20 20"><path d="M7 5v10M13 5v10"/></symbol>
   <symbol id="i-musica" viewBox="0 0 20 20"><path d="M7.5 14.5V4.75l8-1.5v9.75"/><circle cx="5.5" cy="14.5" r="2"/><circle cx="13.5" cy="13" r="2"/></symbol>
 </svg>
 
@@ -40,6 +42,9 @@
       </button>
       <button type="button" role="tab" data-aba="musicas" aria-selected="false" aria-controls="musicas">
         <svg class="ic" aria-hidden="true"><use href="#i-musica"/></svg>Músicas
+      </button>
+      <button type="button" role="tab" data-aba="cortar" aria-selected="false" aria-controls="cortar">
+        <svg class="ic" aria-hidden="true"><use href="#i-tesoura"/></svg>Cortar
       </button>
     </nav>
     <button class="destino" id="destino" type="button" title="Escolher a pasta onde os arquivos são salvos">
@@ -121,6 +126,81 @@
       <p class="musicas-resumo" id="mus-resumo">Nenhuma música escolhida ainda.</p>
       <button class="baixar" id="mus-estourar" type="button" disabled>
         <svg class="ic" aria-hidden="true"><use href="#i-som"/></svg><span>Estourar tudo</span>
+      </button>
+    </footer>
+  </section>
+
+  <section class="musicas cortar" id="cortar" aria-label="Cortar clipes" hidden>
+    <div class="musicas-corpo">
+      <div class="musicas-cabeca" id="cor-cabeca">
+        <h1>Cortar clipes</h1>
+        <p>Abra um clipe ou arraste ele para esta janela, marque o início e o fim e salve só o trecho.
+           O clipe original não é alterado.</p>
+        <div class="musicas-acoes">
+          <button class="botao" id="cor-abrir" type="button">
+            <svg class="ic" aria-hidden="true"><use href="#i-tesoura"/></svg><span>Abrir clipe</span>
+          </button>
+        </div>
+        <div class="musicas-vazia">
+          <svg class="ic" aria-hidden="true"><use href="#i-tesoura"/></svg>
+          <p>Solte um clipe aqui (MP4, MKV, MOV, WEBM...).</p>
+        </div>
+      </div>
+
+      <div class="cortar-editor" id="cor-editor" hidden>
+        <div class="cortar-topo">
+          <div class="cortar-titulo"><b id="cor-nome"></b><span id="cor-meta"></span></div>
+          <button class="link-discreto" id="cor-trocar" type="button">Trocar clipe</button>
+        </div>
+        <div class="cortar-palco">
+          <video id="cor-video" preload="auto" playsinline></video>
+          <p class="cortar-aviso" id="cor-aviso" hidden></p>
+        </div>
+        <div class="cortar-linha" id="cor-linha" tabindex="0" aria-label="Linha do tempo do clipe">
+          <div class="cortar-trilho"></div>
+          <div class="cortar-marcados" id="cor-marcados"></div>
+          <div class="cortar-selecao" id="cor-selecao"></div>
+          <div class="cortar-pega" id="cor-pega-ini" title="Arraste para mudar o início"></div>
+          <div class="cortar-pega" id="cor-pega-fim" title="Arraste para mudar o fim"></div>
+          <div class="cortar-agulha" id="cor-agulha"></div>
+        </div>
+        <div class="cortar-controles">
+          <button class="botao-mini" id="cor-tocar" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Tocar</span></button>
+          <span class="cortar-tempo" id="cor-tempo">0:00.0</span>
+          <span class="cortar-espaco"></span>
+          <button class="botao-mini" id="cor-ini" type="button">Marcar início <kbd>I</kbd></button>
+          <button class="botao-mini" id="cor-fim" type="button">Marcar fim <kbd>O</kbd></button>
+          <button class="botao-mini" id="cor-ver" type="button">Ver trecho</button>
+          <button class="botao-mini" id="cor-adicionar" type="button">+ Adicionar à lista</button>
+        </div>
+        <p class="ajuda" id="cor-ajuda-sel"></p>
+
+        <div class="opcoes musicas-opcoes">
+          <div class="opcao">
+            <span class="opcao-rotulo">Corte</span>
+            <div class="opcao-corpo"><div id="cor-modos"></div><p class="ajuda" id="cor-ajuda-modo"></p></div>
+          </div>
+          <div class="opcao">
+            <span class="opcao-rotulo">Volume</span>
+            <div class="opcao-corpo"><div id="cor-volumes"></div><p class="ajuda" id="cor-ajuda-volume"></p></div>
+          </div>
+        </div>
+
+        <div class="musicas-topo" id="cor-topo-trechos" hidden><h2 id="cor-contagem"></h2>
+          <span class="musicas-topo-acoes"><button class="link-discreto" id="cor-limpar" type="button">Limpar lista</button></span>
+        </div>
+        <ol class="musicas-lista" id="cor-trechos"></ol>
+
+        <div class="musicas-topo" id="cor-topo-cortes" hidden><h2>Cortes salvos</h2>
+          <span class="musicas-topo-acoes"><button class="link-discreto" id="cor-abrir-pasta" type="button">Abrir pasta dos cortes</button></span>
+        </div>
+        <ol class="musicas-lista" id="cor-cortes"></ol>
+      </div>
+    </div>
+    <footer class="partida musicas-barra">
+      <p class="musicas-resumo" id="cor-resumo">Nenhum clipe aberto.</p>
+      <button class="baixar" id="cor-salvar" type="button" disabled>
+        <svg class="ic" aria-hidden="true"><use href="#i-tesoura"/></svg><span>Salvar corte</span>
       </button>
     </footer>
   </section>

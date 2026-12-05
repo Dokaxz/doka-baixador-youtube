@@ -22,8 +22,17 @@ function Get-RealExe([string]$exe) {
     return $item.FullName
 }
 
-$ffmpeg = Get-RealExe 'ffmpeg'
-$ffprobe = Get-RealExe 'ffprobe'
+# Prefere o ffmpeg "essentials" (bem menor e com tudo que o Doka usa); se nao houver, usa o do PATH.
+$essentials = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Gyan.FFmpeg.Essentials*\*\bin\ffmpeg.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($essentials) {
+    $ffmpeg = $essentials.FullName
+    $ffprobe = Join-Path $essentials.DirectoryName 'ffprobe.exe'
+} else {
+    $ffmpeg = Get-RealExe 'ffmpeg'
+    $ffprobe = Get-RealExe 'ffprobe'
+}
+Write-Host "ffmpeg: $ffmpeg"
+
 $node = Get-RealExe 'node'
 
 Write-Host '1/4 Gerando o .exe com o Python dentro...'

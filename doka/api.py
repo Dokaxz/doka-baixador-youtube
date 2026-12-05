@@ -9,10 +9,24 @@ from pathlib import Path
 
 from . import sistema
 from .midia import ErroLeitura, LeituraSubstituida, caminho_info, normalizar_url, parece_link
+from .cortar import EXTENSOES_VIDEO
+from .cortar import MODOS as MODOS_CORTE
 from .estourar import EXTENSOES, FORMATOS_SAIDA
 from .nucleo import AUDIO_FORMATOS, AUDIO_QUALIDADES, CONTAINERS, MODOS, VOLUMES, validar_preferencias
 
 log = logging.getLogger('doka.api')
+
+
+def _url_segura(url: str) -> bool:
+    """Só http(s), com um host de verdade e sem espaços/quebras de linha escondidos."""
+    from urllib.parse import urlparse
+    if not re.match(r'^https?://', url, re.I) or re.search(r'[\s\x00-\x1f\x7f\\]', url):
+        return False
+    try:
+        host = urlparse(url).hostname or ''
+    except ValueError:
+        return False
+    return bool(re.fullmatch(r'[a-z0-9.-]+', host, re.I)) and '.' in host
 
 _ID_FORMATO = re.compile(r'^[\w.+-]{1,40}$')
 
@@ -37,6 +51,7 @@ class Api:
     def __init__(self, nucleo) -> None:
         self._n = nucleo
         self._janela = None  # definido pela janela nativa
+        self.aba = 'youtube'  # aba aberta na interface (decide para onde vai o que for arrastado)
 
     # ---- início e preferências ------------------------------------------------
     def inicio(self) -> dict:
@@ -84,7 +99,7 @@ class Api:
         if not isinstance(pedido, dict):
             return {'erro': 'Pedido inválido.'}
         url = normalizar_url(_texto(pedido.get('url'), 2000))
-        if not re.match(r'^https?://', url, re.I):
+        if not _url_segura(url):
             return {'erro': 'Link inválido.'}
         modo = pedido.get('modo') if pedido.get('modo') in MODOS else 'av'
         limpo = {
@@ -272,6 +287,90 @@ class Api:
             return {'erro': 'Não consegui abrir a pasta.'}
         return {'ok': True}
 
+    # ---- cortar clipes ---------------------------------------------------------
+    def definir_aba(self, aba) -> dict:
+        self.aba = aba if aba in ('youtube', 'musicas', 'cortar') else 'youtube'
+        return {'ok': True}
+
+    def cortar_escolher(self) -> dict:
+        with _TRAVA_SELETOR:
+            try:
+                escolhidos = _escolher_arquivos_tk(
+                    getattr(self, '_pasta_clipes', None) or self._n.prefs.dados['pasta'], multiplos=False,
+                    titulo='Escolha o clipe para cortar',
+                    tipos=[('Vídeos', ' '.join(f'*{x}' for x in EXTENSOES_VIDEO)), ('Todos os arquivos', '*.*')])
+            except Exception:
+                log.exception('seletor de clipe falhou')
+                return {'erro': 'Não consegui abrir a janela de escolher o clipe.'}
+        if not escolhidos:
+            return {'ok': False}
+        self._pasta_clipes = os.path.dirname(escolhidos[0])
+        return self._n.cortador.abrir(escolhidos[0])
+
+    def cortar_abrir_caminho(self, caminho) -> dict:
+        return self._n.cortador.abrir(_texto(caminho, 2000))
+
+    def cortar_atual(self) -> dict:
+        return {'clipe': self._n.cortador.clipe}
+
+    def cortar_previa(self) -> dict:
+        return self._n.cortador.previa()
+
+    def cortar_exportar(self, trechos, modo, volume) -> dict:
+        c = self._n.cortador.clipe
+        if not c:
+            return {'erro': 'Abra um clipe primeiro.'}
+        volume = _inteiro(volume, 10**7) or 100
+        if volume not in VOLUMES:
+            volume = 100
+        modo = modo if modo in MODOS_CORTE else 'rapido'
+        limpos = []
+        for t in trechos if isinstance(trechos, list) else []:
+            try:
+                ini, fim = float(t[0]), float(t[1])
+            except (TypeError, ValueError, IndexError, KeyError):
+                continue
+            ini, fim = max(0.0, ini), min(float(c['duracao']), fim)
+            if fim - ini >= 0.1:
+                limpos.append((ini, fim))
+        if not limpos:
+            return {'erro': 'Marque um trecho com pelo menos um décimo de segundo.'}
+        return {'ok': True, 'quantidade': self._n.cortador.exportar(limpos[:200], modo, volume)}
+
+    def cortar_estado(self) -> dict:
+        k = self._n.cortador
+        return {'cortes': k.listar(), 'ocupado': k.ocupado(), 'pasta': str(k.pasta_saida())}
+
+    def cortar_remover(self, id_) -> dict:
+        self._n.cortador.remover(_texto(id_, 40))
+        return {'ok': True}
+
+    def cortar_abrir(self, id_) -> dict:
+        x = self._n.cortador.obter(_texto(id_, 40))
+        if not x or not x.saida or not os.path.exists(x.saida):
+            return {'erro': 'O arquivo não está mais nesse lugar.'}
+        try:
+            sistema.abrir_arquivo(x.saida)
+        except OSError:
+            return {'erro': 'O Windows não encontrou um programa para abrir esse arquivo.'}
+        return {'ok': True}
+
+    def cortar_mostrar(self, id_) -> dict:
+        x = self._n.cortador.obter(_texto(id_, 40))
+        if not x or not x.saida or not os.path.exists(x.saida):
+            return {'erro': 'O arquivo não está mais nesse lugar.'}
+        threading.Thread(target=sistema.mostrar_no_explorer, args=(x.saida,), daemon=True).start()
+        return {'ok': True}
+
+    def cortar_abrir_pasta(self) -> dict:
+        pasta = self._n.cortador.pasta_saida()
+        try:
+            pasta.mkdir(parents=True, exist_ok=True)
+            sistema.abrir_arquivo(str(pasta))
+        except OSError:
+            return {'erro': 'Não consegui abrir a pasta.'}
+        return {'ok': True}
+
     # ---- manutenção -----------------------------------------------------------
     def atualizar_ytdlp(self) -> dict:
         if self._n.fila.ativas():
@@ -298,7 +397,7 @@ _TRAVA_SELETOR = threading.Lock()
 
 
 def _escolher_arquivos_tk(inicial: str | None = None, multiplos: bool = True,
-                         titulo: str = 'Escolha as músicas (Ctrl+A marca todas)') -> list[str]:
+                         titulo: str = 'Escolha as músicas (Ctrl+A marca todas)', tipos=None) -> list[str]:
     """Seletor de músicas (janela padrão do Windows), dá para marcar várias com Ctrl+A."""
     import tkinter as tk
     from tkinter import filedialog
@@ -307,7 +406,7 @@ def _escolher_arquivos_tk(inicial: str | None = None, multiplos: bool = True,
     raiz.withdraw()
     raiz.attributes('-topmost', True)
     try:
-        tipos = [('Músicas', ' '.join(f'*{x}' for x in EXTENSOES)), ('Todos os arquivos', '*.*')]
+        tipos = tipos or [('Músicas', ' '.join(f'*{x}' for x in EXTENSOES)), ('Todos os arquivos', '*.*')]
         if multiplos:
             escolhidos = filedialog.askopenfilenames(parent=raiz, title=titulo, initialdir=inicial, filetypes=tipos)
             if isinstance(escolhidos, str):  # o Tk às vezes devolve tudo numa string só

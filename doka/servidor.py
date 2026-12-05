@@ -49,6 +49,8 @@ class Servidor:
                 self.send_header('Content-Length', str(len(corpo)))
                 self.send_header('Cache-Control', cache)
                 self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('X-Frame-Options', 'DENY')  # nenhum site pode embutir o Doka
+                self.send_header('Referrer-Policy', 'no-referrer')
                 self.end_headers()
                 self.wfile.write(corpo)
 
@@ -69,7 +71,7 @@ class Servidor:
                 self._responder(200, corpo, _TIPOS.get(alvo.suffix, 'application/octet-stream'), cache)
 
             def do_POST(self) -> None:  # noqa: N802
-                if not self._host_ok() or self.headers.get('X-Doka-Token') != servidor.token:
+                if not self._host_ok() or not secrets.compare_digest(self.headers.get('X-Doka-Token') or '', servidor.token):
                     return self._responder(403)
                 origem = self.headers.get('Origin')
                 if origem and origem not in (f'http://127.0.0.1:{servidor.porta}', f'http://localhost:{servidor.porta}'):
@@ -80,6 +82,11 @@ class Servidor:
                     return self._responder(404)
                 try:
                     tamanho = int(self.headers.get('Content-Length') or 0)
+                except ValueError:
+                    return self._responder(400)
+                if tamanho < 0 or tamanho > 1_000_000:  # os pedidos da interface são pequenos
+                    return self._responder(413)
+                try:
                     argumentos = json.loads(self.rfile.read(tamanho) or b'[]') if tamanho else []
                 except ValueError:  # Content-Length ou JSON inválido (JSONDecodeError é ValueError)
                     return self._responder(400)
